@@ -126,10 +126,11 @@ async function settle(sold){let d=roomData;if(!isHost||!d.current)return;let tea
 function sell(){settle(true)}function unsold(){settle(false)}function nextPlayer(){settle(false)}
 async function togglePause(){if(!isHost)return;await roomRef.update({paused:!roomData.paused,activity:[...(roomData.activity||[]),roomData.paused?'Timer resumed':'Timer paused']})}
 function renderResults(){let d=roomData;$('squadResults').innerHTML=d.teams.map(t=>`<div style="padding:12px 0;border-bottom:1px solid var(--line)"><h3>${esc(t.name)} — ₹${Number(t.purse).toFixed(2)} Cr left</h3><div class="small">${t.squad.length} players</div><table><tr><th>Player</th><th>Role</th><th>Price</th></tr>${t.squad.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td>₹${Number(p.price).toFixed(2)} Cr</td></tr>`).join('')}</table></div>`).join('')}
-function renderSummary(){if(roomData.status==='auction'){
-  show('game');
-  renderGame();
-})renderResults()}
+function renderSummary(){function renderSummary(){
+  if(roomData?.status==='finished'){
+    renderResults();
+  }
+}
 function backLobby(){show('lobby')}
 async function leaveRoom(){if(roomRef&&user){try{await roomRef.child('members/'+user.uid).remove()}catch(e){}}if(unsubscribe&&roomRef)roomRef.off('value',unsubscribe);roomRef=null;roomCode='';show('rooms')}
 function showHelp(){$('help').classList.toggle('hidden')}

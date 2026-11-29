@@ -80,7 +80,45 @@ function enterRoom(code,host){roomCode=code;isHost=host;roomRef=db.ref('rooms/'+
 function renderRoom(){if(!roomData)return;$('roomCode').textContent=roomCode;$('hostBadge').textContent=isHost?'HOST':'PLAYER';$('roomMode').textContent=roomData.settings.mode+' · '+roomData.settings.purse+' Cr purse';$('members').innerHTML=Object.entries(roomData.members||{}).map(([uid,m])=>`<div class="team"><b>${esc(m.name)}</b><span class="small">${uid===roomData.hostUid?'Room host':'Joined'}</span></div>`).join('');$('startBtn').disabled=!isHost||Object.keys(roomData.members||{}).length<1;$('startBtn').textContent=isHost?'Start auction':'Waiting for host';if(roomData.status==='auction')renderGame();if(roomData.status==='finished'){show('results');renderResults()}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function copyCode(){try{await navigator.clipboard.writeText(roomCode);alert('Room code copied: '+roomCode)}catch(e){alert('Room code: '+roomCode)}}
-async function startAuction(){if(!isHost||!roomData)return;let updates={status:'auction',index:0,current:roomData.players[roomData.queue[0]]||null,bid:roomData.players[roomData.queue[0]]?.base||0,bidTeam:null,activity:[...roomData.activity,'Host started the auction.']};await roomRef.update(updates);show('game')}
+async function startAuction() {
+  if (!isHost || !roomData) return;
+
+  const players = Array.isArray(roomData.players)
+    ? roomData.players
+    : Object.values(roomData.players || {});
+
+  const queue = Array.isArray(roomData.queue)
+    ? roomData.queue
+    : Object.values(roomData.queue || {});
+
+  const firstId = queue[0];
+  const firstPlayer =
+    players.find(p => String(p.id) === String(firstId)) ||
+    players[Number(firstId)] ||
+    players[0];
+
+  if (!firstPlayer) {
+    alert("No players found in this auction!");
+    return;
+  }
+
+  try {
+    await roomRef.update({
+      status: "auction",
+      index: 0,
+      current: firstPlayer,
+      bid: Number(firstPlayer.base) || 0,
+      bidTeam: null,
+      activity: [
+        ...(roomData.activity || []),
+        "Host started the auction."
+      ]
+    });
+  } catch (error) {
+    alert("Auction error: " + error.message);
+  }
+}
+
 function renderGame(){show('game');let d=roomData,cur=d.current;$('gameMode').textContent=d.settings.mode;$('gameProgress').textContent='Player '+Math.min(d.index+1,d.queue.length)+' of '+d.queue.length;$('teamCards').innerHTML=d.teams.map((t,i)=>`<div class="team"><b>${esc(t.name)}</b><strong>₹${Number(t.purse).toFixed(2)} Cr</strong><div class="small">${t.squad.length} players</div></div>`).join('');if(!cur){$('playerName').textContent='Auction complete';$('role').textContent='FINISHED';$('nation').textContent='';$('bid').textContent='—';$('bidder').textContent='';$('timer').textContent='DONE';$('bidButtons').innerHTML='';$('soldBtn').disabled=$('unsoldBtn').disabled=$('nextBtn').disabled=true;return}
 $('playerName').textContent=cur.name;$('role').textContent=cur.role;$('nation').textContent=cur.nation+' · Base ₹'+Number(cur.base).toFixed(2)+' Cr';$('bid').textContent='₹'+Number(d.bid).toFixed(2)+' Cr';$('bidder').textContent=d.bidTeam===null?'No bids yet':'Highest bid: '+d.teams[d.bidTeam].name;$('timer').textContent=d.paused?'PAUSED':'Bid timer: '+d.settings.duration+'s';$('bidButtons').innerHTML=d.teams.map((t,i)=>`<button onclick="bid(${i})" ${!roomData.members[user.uid]?'disabled':''}>Bid ${esc(t.name.split(' ')[0])}</button>`).join('');let host=isHost;$('soldBtn').disabled=!host;$('unsoldBtn').disabled=!host;$('nextBtn').disabled=!host;$('pauseBtn').disabled=!host;$('activity').innerHTML=(d.activity||[]).slice(-25).reverse().map(x=>'<div>'+esc(x)+'</div>').join('')}
 async function bid(teamIndex){let d=roomData;if(!d||!d.current)return;let t=d.teams[teamIndex],increment=.2,newBid=d.bidTeam===null?d.bid:d.bid+increment;if(t.purse<newBid)return alert('This team does not have enough purse.');if(t.squad.length>=d.settings.maxPlayers)return alert('Squad is full.');if(d.current.nation==='Overseas'&&t.squad.filter(p=>p.nation==='Overseas').length>=8)return alert('Overseas player limit reached.');let name=d.members[user.uid]?.name||'Player';await roomRef.update({bid:newBid,bidTeam:teamIndex,activity:[...(d.activity||[]),name+' bid ₹'+newBid.toFixed(2)+' Cr for '+d.current.name]})}
